@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ship Lander</title>
+    <style>
+        :root {
+            --sky-top: #0d2740;
+            --sky-low: #2b6a8a;
+            --ground: #8d92a8;
+            --ground-edge: #b7bbcc;
+            --hull: #f4f1ea;
+            --flame: #ffb020;
+            --safe: #5fd3a5;
+            --bad: #ff6b6b;
+            --ink: #eaf2f7;
+            --dim: #9db3c4;
+            --panel: rgba(9, 24, 38, .74);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            height: 100%;
+            overflow: hidden;
+            background: var(--sky-top);
+            color: var(--ink);
+            font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+        }
+
+        canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .num {
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hud {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            width: min(340px, calc(100% - 32px));
+            padding: 16px;
+            background: var(--panel);
+            backdrop-filter: blur(6px);
+            border-radius: 14px;
+        }
+
+        .speed-label {
+            font-size: 14px;
+            color: var(--dim);
+        }
+
+        .speed-value {
+            font-size: 44px;
+            font-weight: 700;
+            line-height: 1.1;
+            margin: 2px 0 10px;
+        }
+
+        .speed-value small {
+            font-size: 16px;
+            font-weight: 500;
+            color: var(--dim);
+        }
+
+        .track {
+            position: relative;
+            height: 12px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, .12);
+            overflow: hidden;
+        }
+
+        .track .safe-zone {
+            position: absolute;
+            inset: 0 auto 0 0;
+            background: rgba(95, 211, 165, .35);
+        }
+
+        .track .fill {
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: 0;
+            border-radius: 6px;
+            background: var(--safe);
+        }
+
+        .track-note {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--dim);
+            margin-top: 4px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin: 16px 0 14px;
+        }
+
+        .stat b {
+            display: block;
+            font-size: 18px;
+            white-space: nowrap;
+        }
+
+        .stat span {
+            font-size: 12px;
+            color: var(--dim);
+        }
+
+        .stat svg {
+            width: 18px;
+            height: 18px;
+            fill: var(--hull);
+            vertical-align: -3px;
+            margin-right: 4px;
+        }
+
+        .fuel-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            color: var(--dim);
+            margin-bottom: 4px;
+        }
+
+        .fuel .fill {
+            background: var(--flame);
+            width: 100%;
+            position: absolute;
+            inset: 0 auto 0 0;
+            border-radius: 6px;
+        }
+
+        .overlay {
+            position: fixed;
+            inset: 0;
+            display: grid;
+            place-items: center;
+            pointer-events: none;
+        }
+
+        .card {
+            pointer-events: auto;
+            text-align: center;
+            background: var(--panel);
+            backdrop-filter: blur(6px);
+            padding: 28px 32px;
+            border-radius: 16px;
+            max-width: min(420px, calc(100% - 32px));
+        }
+
+        .card h1 {
+            margin: 0 0 6px;
+            font-size: 30px;
+        }
+
+        .card p {
+            margin: 0 0 18px;
+            color: var(--dim);
+            line-height: 1.45;
+        }
+
+        .card p:last-child {
+            margin-bottom: 0;
+        }
+
+        .card.good h1 {
+            color: var(--safe);
+        }
+
+        .card.bad h1 {
+            color: var(--bad);
+        }
+
+        .count {
+            font-size: 96px;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        button {
+            font: inherit;
+            font-weight: 600;
+            font-size: 16px;
+            padding: 12px 26px;
+            border: 0;
+            border-radius: 10px;
+            background: var(--flame);
+            color: #2a1a00;
+            cursor: pointer;
+        }
+
+        button:hover {
+            filter: brightness(1.08);
+        }
+
+        button:focus-visible {
+            outline: 3px solid var(--ink);
+            outline-offset: 3px;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        @media (max-width: 640px) {
+            .hud {
+                top: auto;
+                bottom: 16px;
+                padding: 12px 14px;
+            }
+
+            .speed-value {
+                font-size: 32px;
+                margin-bottom: 8px;
+            }
+
+            .stats {
+                margin: 10px 0;
+            }
+        }
+
+        .settings {
+            display: grid;
+            gap: 14px;
+            margin: 0 0 18px;
+            text-align: left;
+        }
+
+        .settings label {
+            display: block;
+            font-size: 14px;
+            color: var(--dim);
+        }
+
+        .settings label span {
+            color: var(--ink);
+            font-weight: 600;
+        }
+
+        .settings input[type=range] {
+            width: 100%;
+            margin-top: 6px;
+            accent-color: var(--flame);
+        }
+
+        .quit {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            padding: 8px 18px;
+            font-size: 14px;
+            background: var(--panel);
+            color: var(--ink);
+            border: 1px solid rgba(255, 255, 255, .25);
+            backdrop-filter: blur(6px);
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="view"></canvas>
+
+    <section class="hud" aria-label="Instruments">
+        <div class="speed-label">Speed</div>
+        <div class="speed-value num" id="speed">0.0 <small>m/s</small></div>
+        <div class="track" aria-hidden="true">
+            <div class="safe-zone" id="safeZone"></div>
+            <div class="fill" id="speedFill"></div>
+        </div>
+        <div class="track-note"><span>Safe landing under {{landing_speed}} m/s</span><span>15m/s</span></div>
+
+        <div class="stats">
+            <div class="stat"><b class="num" id="altitude">10.0</b><span>Altitude (m)</span></div>
+            <div class="stat"><b class="num" id="drift">0.0</b><span>Drift (m/s)</span></div>
+            <div class="stat"><b class="num" id="targetOffset">0.0</b><span>Target (m)</span></div>
+            <div class="stat"><b class="num"><svg id="arrow" viewBox="0 0 24 24">
+                        <path d="M12 3 19 20 12 16 5 20Z" />
+                    </svg><span id="tilt" style="font-size:18px;color:inherit">0°</span></b><span>Tilt</span></div>
+        </div>
+
+        <div class="fuel">
+            <div class="fuel-row"><span>Fuel</span><span class="num" id="fuelText">100</span></div>
+            <div class="track">
+                <div class="fill" id="fuelFill"></div>
+            </div>
+        </div>
+    </section>
+
+    <div class="overlay">
+        <div class="card hidden" id="card"></div>
+    </div>
+
+    <button id="quit" class="quit hidden">Quit</button>
+
+    <script>
+        const SAFE_LANDING_SPEED = {{ landing_speed }};
+        const SPEED_GAUGE_MAX = 15;
+        const TARGET_PAD_HALF_WIDTH = 2;
+        const STATE_URL = "{{ url_for('state') }}";
+        const START_URL = "{{ url_for('start') }}";
+        const QUIT_URL = "{{ url_for('quit_game') }}";
+
+        // values chosen on the start screen
+        const settings = { gravity: {{ gravity }}, fuel: {{ start_fuel }} };
+        const ACTIVE_STATUSES = ['scanning', 'connecting', 'countdown', 'flying'];
+
+        const byId = id => document.getElementById(id);
+        const canvas = byId('view');
+        const context = canvas.getContext('2d');
+
+        let gameState = null;       // latest data from /api/state
+        let isOffline = false;
+        let pixelsPerMeter = 20;    // current zoom level
+        let lastCardKey = '';
+
+        byId('safeZone').style.width = (SAFE_LANDING_SPEED / SPEED_GAUGE_MAX * 100) + '%';
+
+        // ---------- data ----------
+        async function pollState() {
+            try {
+                const response = await fetch(STATE_URL, { cache: 'no-store' });
+                gameState = await response.json();
+                isOffline = false;
+                updateHud();
+                updateCard();
+                updateQuitButton();
+            } catch (error) {
+                isOffline = true;
+                updateCard();
+                updateQuitButton();
+            }
+            setTimeout(pollState, 50);
+        }
+        async function startGame() {
+            try {
+                await fetch(START_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(settings),
+                });
+            } catch (error) { }
+        }
+        async function quitGame() {
+            try { await fetch(QUIT_URL, { method: 'POST' }); } catch (error) { }
+        }
+        document.addEventListener('click', event => {
+            if (event.target.id === 'go') startGame();
+            if (event.target.id === 'quit') quitGame();
+        });
+
+        function settingsHtml() {
+            return '<div class="settings">'
+                + '<label>Gravity: <span class="num" id="gravityValue">' + settings.gravity.toFixed(1) + '</span> m/s²'
+                + '<input type="range" id="gravityInput" min="{{ min_gravity }}" max="{{ max_gravity }}" step="0.1" value="' + settings.gravity + '"></label>'
+                + '<label>Fuel capacity: <span class="num" id="fuelValue">' + Math.round(settings.fuel) + '</span>'
+                + '<input type="range" id="fuelInput" min="{{ min_fuel }}" max="{{ max_fuel }}" step="5" value="' + settings.fuel + '"></label>'
+                + '</div>';
+        }
+        document.addEventListener('input', event => {
+            if (event.target.id === 'gravityInput') {
+                settings.gravity = parseFloat(event.target.value);
+                byId('gravityValue').textContent = settings.gravity.toFixed(1);
+            } else if (event.target.id === 'fuelInput') {
+                settings.fuel = parseFloat(event.target.value);
+                byId('fuelValue').textContent = Math.round(settings.fuel);
+            }
+        });
+
+        function updateQuitButton() {
+            const active = !isOffline && gameState && ACTIVE_STATUSES.includes(gameState.status);
+            byId('quit').classList.toggle('hidden', !active);
+        }
+
+        // ---------- HUD ----------
+        function updateHud() {
+            const totalSpeed = Math.abs(gameState.velocityX) + Math.abs(gameState.velocityY);
+            const isSafeSpeed = totalSpeed < SAFE_LANDING_SPEED;
+
+            byId('speed').innerHTML = totalSpeed.toFixed(1) + ' <small>m/s</small>';
+            const speedFill = byId('speedFill');
+            speedFill.style.width = Math.min(totalSpeed / SPEED_GAUGE_MAX * 100, 100) + '%';
+            speedFill.style.background = isSafeSpeed ? 'var(--safe)' : 'var(--bad)';
+
+            byId('altitude').textContent = gameState.positionY.toFixed(1);
+            byId('drift').textContent = Math.abs(gameState.velocityX).toFixed(1)
+                + (gameState.velocityX > 0.05 ? ' →' : gameState.velocityX < -0.05 ? ' ←' : '');
+
+            // how far the ship is from the target, with an arrow showing which way to go
+            const targetOffset = gameState.targetX - gameState.positionX;
+            byId('targetOffset').textContent = Math.abs(targetOffset).toFixed(1)
+                + (targetOffset > 0.5 ? ' →' : targetOffset < -0.5 ? ' ←' : '');
+
+            byId('tilt').textContent = Math.round(gameState.tilt) + '°';
+            byId('arrow').style.transform = 'rotate(' + gameState.tilt + 'deg)';
+            byId('fuelFill').style.width = (gameState.fuel / gameState.startFuel * 100) + '%';
+            byId('fuelText').textContent = Math.round(gameState.fuel);
+        }
+
+        // ---------- overlay card ----------
+        function updateCard() {
+            const card = byId('card');
+            let key, html = '', cssClass = 'card';
+            if (isOffline) {
+                key = 'offline'; cssClass += ' bad';
+                html = '<h1>No connection</h1><p>The page can\'t reach the Raspberry Pi. Check that the Flask server is running.</p>';
+            } else {
+                key = gameState.status + ':' + gameState.countdown;
+                switch (gameState.status) {
+                    case 'idle':
+                        html = '<h1>Ship Lander</h1><p>Switch on the remote, then start. Hold the button to thrust and tilt the remote to steer. Land as close to the target as you can.</p>'
+                            + settingsHtml() + '<button id="go">Start game</button>';
+                        break;
+                    case 'quit':
+                        html = '<h1>Game ended</h1><p>You quit the flight.</p>' + settingsHtml() + '<button id="go">Play again</button>';
+                        break;
+                    case 'scanning':
+                        html = '<h1>Looking for the remote</h1><p>This takes a few seconds.</p>';
+                        break;
+                    case 'connecting':
+                        html = '<h1>Connecting</h1><p>Pairing with the remote.</p>';
+                        break;
+                    case 'countdown':
+                        html = '<div class="count num">' + gameState.countdown + '</div><p>Press the button and tilt to test the controls.</p>';
+                        break;
+                    case 'landed':
+                        cssClass += ' good'; key += ':' + gameState.impactSpeed;
+                        html = '<h1>Landed safely</h1><p>Touchdown at ' + gameState.impactSpeed.toFixed(1) + ' m/s, '
+                            + gameState.landingDistance.toFixed(1) + ' m from the target, with '
+                            + Math.round(gameState.fuel) + ' fuel left.</p><button id="go">Play again</button>';
+                        break;
+                    case 'crashed':
+                        cssClass += ' bad'; key += ':' + gameState.impactSpeed;
+                        html = '<h1>Crashed</h1><p>You hit the ground at ' + gameState.impactSpeed.toFixed(1)
+                            + ' m/s. The limit is ' + SAFE_LANDING_SPEED + ' m/s.</p><button id="go">Try again</button>';
+                        break;
+                    case 'out_of_bounds':
+                        cssClass += ' bad';
+                        html = '<h1>Lost in space</h1><p>You left the operational zone.</p><button id="go">Try again</button>';
+                        break;
+                    case 'error':
+                        cssClass += ' bad'; key += ':' + gameState.message;
+                        html = '<h1>Something went wrong</h1><p></p><button id="go">Try again</button>';
+                        break;
+                }
+            }
+            if (key === lastCardKey) return;
+            lastCardKey = key;
+            card.className = html ? cssClass : 'card hidden';
+            card.innerHTML = html;
+            if (gameState && gameState.status === 'error' && !isOffline) card.querySelector('p').textContent = gameState.message;
+        }
+
+        // ---------- canvas ----------
+        function resizeCanvas() {
+            const pixelRatio = devicePixelRatio || 1;
+            canvas.width = innerWidth * pixelRatio;
+            canvas.height = innerHeight * pixelRatio;
+            context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        }
+        addEventListener('resize', resizeCanvas); resizeCanvas();
+
+        // smallest "round" spacing (1, 2, 5, 10...) that is at least minSpacing metres
+        function niceStep(minSpacing) {
+            for (const spacing of [1, 2, 5, 10, 20, 50, 100, 200, 500]) if (spacing >= minSpacing) return spacing;
+            return 1000;
+        }
+
+        function drawShip(centerX, groundY, tiltDegrees, isThrusting, hasCrashed) {
+            const size = 14;
+            context.save();
+            context.translate(centerX, groundY - size);
+            context.rotate(tiltDegrees * Math.PI / 180);
+
+            if (isThrusting && !hasCrashed) {
+                const flameLength = size * (1.1 + Math.random() * .7);
+                context.fillStyle = '#ffb020';
+                context.beginPath(); context.moveTo(-size * .35, size * .5); context.lineTo(size * .35, size * .5); context.lineTo(0, size * .5 + flameLength); context.fill();
+                context.fillStyle = '#fff3c4';
+                context.beginPath(); context.moveTo(-size * .15, size * .5); context.lineTo(size * .15, size * .5); context.lineTo(0, size * .5 + flameLength * .55); context.fill();
+            }
+
+            // legs
+            context.strokeStyle = '#f4f1ea'; context.lineWidth = 3; context.lineCap = 'round';
+            context.beginPath();
+            context.moveTo(-size * .5, size * .4); context.lineTo(-size * 1.1, size);
+            context.moveTo(size * .5, size * .4); context.lineTo(size * 1.1, size);
+            context.stroke();
+
+            // hull
+            context.fillStyle = hasCrashed ? '#ff6b6b' : '#f4f1ea';
+            context.beginPath(); context.moveTo(0, -size * 1.4); context.lineTo(size * .75, size * .55); context.lineTo(-size * .75, size * .55); context.closePath(); context.fill();
+
+            // window
+            context.fillStyle = '#2b6a8a';
+            context.beginPath(); context.arc(0, -size * .2, size * .28, 0, 7); context.fill();
+            context.restore();
+        }
+
+        // The edges of the play area: shaded "out of bounds" regions with a dashed wall.
+        function drawOperationalZone(shipX, centerX, groundY, screenWidth) {
+            const zone = gameState.operationalZone;
+            const leftWallX = centerX + (-zone - shipX) * pixelsPerMeter;
+            const rightWallX = centerX + (zone - shipX) * pixelsPerMeter;
+
+            context.fillStyle = 'rgba(255, 107, 107, .15)';
+            if (leftWallX > 0) context.fillRect(0, 0, leftWallX, groundY);
+            if (rightWallX < screenWidth) context.fillRect(rightWallX, 0, screenWidth - rightWallX, groundY);
+
+            context.strokeStyle = 'rgba(255, 107, 107, .8)';
+            context.lineWidth = 2;
+            context.setLineDash([10, 8]);
+            for (const wallX of [leftWallX, rightWallX]) {
+                if (wallX < 0 || wallX > screenWidth) continue;
+                context.beginPath(); context.moveTo(wallX, 0); context.lineTo(wallX, groundY); context.stroke();
+            }
+            context.setLineDash([]);
+        }
+
+        // The landing pad on the ground, with a flag so it is easy to spot.
+        function drawTarget(shipX, centerX, groundY, screenWidth) {
+            const targetScreenX = centerX + (gameState.targetX - shipX) * pixelsPerMeter;
+            const halfWidth = Math.max(TARGET_PAD_HALF_WIDTH * pixelsPerMeter, 8);
+            if (targetScreenX + halfWidth < 0 || targetScreenX - halfWidth > screenWidth) return;  // off screen
+
+            context.fillStyle = '#5fd3a5';
+            context.fillRect(targetScreenX - halfWidth, groundY - 4, halfWidth * 2, 8);
+
+            // flag pole + flag
+            context.strokeStyle = '#5fd3a5'; context.lineWidth = 2;
+            context.beginPath(); context.moveTo(targetScreenX, groundY - 4); context.lineTo(targetScreenX, groundY - 40); context.stroke();
+            context.beginPath();
+            context.moveTo(targetScreenX, groundY - 40); context.lineTo(targetScreenX + 18, groundY - 34); context.lineTo(targetScreenX, groundY - 28);
+            context.fill();
+
+            context.fillStyle = '#eaf2f7'; context.font = '12px system-ui'; context.textAlign = 'center';
+            context.fillText('TARGET', targetScreenX, groundY - 48);
+        }
+
+        function draw() {
+            const screenWidth = innerWidth, screenHeight = innerHeight;
+
+            // sky
+            const sky = context.createLinearGradient(0, 0, 0, screenHeight);
+            sky.addColorStop(0, '#0d2740');
+            sky.addColorStop(1, '#2b6a8a');
+            context.fillStyle = sky; context.fillRect(0, 0, screenWidth, screenHeight);
+
+            const groundY = screenHeight * 0.86;
+            const centerX = screenWidth / 2;
+            const shipX = gameState ? gameState.positionX : 0;
+            const shipHeight = gameState ? gameState.positionY : 10;
+
+            // zoom in as the ship nears the ground so the final approach is easy to read
+            const targetZoom = (groundY * 0.8) / Math.max(shipHeight + 6, 14);
+            pixelsPerMeter += (targetZoom - pixelsPerMeter) * 0.08;
+
+            if (gameState) drawOperationalZone(shipX, centerX, groundY, screenWidth);
+
+            // ground
+            context.fillStyle = '#8d92a8'; context.fillRect(0, groundY, screenWidth, screenHeight - groundY);
+            context.fillStyle = '#b7bbcc'; context.fillRect(0, groundY, screenWidth, 3);
+
+            // distance ticks along the ground
+            const tickSpacing = niceStep(80 / pixelsPerMeter);
+            context.strokeStyle = '#b7bbcc'; context.fillStyle = '#e6e8f0'; context.font = '12px system-ui'; context.textAlign = 'center';
+            context.lineWidth = 1;
+            const firstTick = Math.floor((shipX - centerX / pixelsPerMeter) / tickSpacing) * tickSpacing;
+            const lastTick = shipX + centerX / pixelsPerMeter + tickSpacing;
+            for (let meter = firstTick; meter < lastTick; meter += tickSpacing) {
+                const tickScreenX = centerX + (meter - shipX) * pixelsPerMeter;
+                context.beginPath(); context.moveTo(tickScreenX, groundY);
+                context.lineTo(tickScreenX, groundY + 10); context.stroke();
+                context.fillText(meter + ' m', tickScreenX, groundY + 26);
+            }
+
+            if (gameState) {
+                drawTarget(shipX, centerX, groundY, screenWidth);
+                const shipScreenY = groundY - shipHeight * pixelsPerMeter;
+                drawShip(centerX, shipScreenY, gameState.tilt, gameState.thrust, gameState.status === 'crashed');
+            }
+            requestAnimationFrame(draw);
+        }
+        draw(); pollState();
+    </script>
+</body>
+
+</html>
