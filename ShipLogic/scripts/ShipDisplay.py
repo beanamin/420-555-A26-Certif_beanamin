@@ -1,12 +1,3 @@
-"""Physical displays for the ship game: a 16x2 I2C LCD and a 10-LED strip.
-
-The LED strip is driven through two chained 74HC595 shift registers
-(one chip only has 8 outputs, so 10 LEDs need two).
-
-Install:  pip install gpiozero RPLCD smbus2
-          (Raspberry Pi 5 also needs: sudo apt install python3-lgpio)
-Enable I2C with: sudo raspi-config  ->  Interface Options  ->  I2C
-"""
 import math
 import threading
 import time
@@ -21,6 +12,9 @@ from ShipLogic import game, LANDING_SPEED
 SHIFT_DATA_PIN = 17
 SHIFT_CLOCK_PIN = 27
 SHIFT_LATCH_PIN = 22
+
+RIGHT_WALL_PIN = 16
+LEFT_WALL_PIN = 12
 
 LCD_I2C_ADDRESS = 0x3F  # check with: i2cdetect -y 1
 LCD_COLUMNS = 16
@@ -117,6 +111,8 @@ class ShipDisplay:
         self.lcd.create_char(0, WARNING_ICON)
         self.lcd.clear()
         self._shown_lines = [None] * LCD_ROWS
+        self.right_wall_led = OutputDevice(RIGHT_WALL_PIN)
+        self.left_wall_led = OutputDevice(LEFT_WALL_PIN)
 
     def _update_lcd(self, lines):
         for row, text in enumerate(lines):
@@ -130,6 +126,19 @@ class ShipDisplay:
             self.strip.show(target_leds(snapshot["targetX"] - snapshot["positionX"]))
         else:
             self.strip.show([])
+
+    def _update_wall_leds(self, snapshot):
+        zone = snapshot["operationalZone"]
+        distance_to_right_wall = zone - snapshot["positionX"]
+        distance_to_left_wall = zone + snapshot["positionX"]
+        if(distance_to_right_wall < 10):
+            self.right_wall_led.off()
+        else:
+            self.right_wall_led.on()
+        if(distance_to_left_wall < 10):
+            self.right_wall_led.off()
+        else:
+            self.right_wall_led.on()
 
     def run(self):
         while True:
